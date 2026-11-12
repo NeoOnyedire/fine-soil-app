@@ -6,6 +6,7 @@ Google Calendar sync, meeting preparation and reminders. Installable on iPhone, 
 ## Files
 - index.html            the whole app (HTML, CSS and JavaScript)
 - privacy.html          privacy policy for Google OAuth app verification
+- terms.html            terms of service
 - manifest.webmanifest  install details (name, colours, icons)
 - sw.js                 service worker (lets the app open offline)
 - firebase-config.js    only needed if you do NOT host on Firebase Hosting
@@ -47,8 +48,9 @@ Authorized domains, and paste your Firebase config into firebase-config.js first
 iPhone: open the address in Safari -> Share -> Add to Home Screen.
 Android / desktop Chrome: use the Install button in Settings, or the browser menu.
 
-The app homepage is https://fine-soil-app.web.app/ and its privacy policy is
-https://fine-soil-app.web.app/privacy.html.
+The app homepage is https://fine-soil-app.web.app/, its privacy policy is
+https://fine-soil-app.web.app/privacy.html, and its terms are
+https://fine-soil-app.web.app/terms.html.
 
 ## Notes
 - Reading progress is saved on the device and, when signed in, to your Firestore account.
