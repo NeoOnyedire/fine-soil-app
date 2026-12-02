@@ -321,7 +321,7 @@ async function pull(){
   }catch(e){toast('Cloud sync failed. Check your Firestore rules.')}
 }
 async function signIn(){
-  if(!db)return toast('Add your Firebase config in Settings first.');
+  if(!db)return toast('Sign-in isn’t set up: paste your Firebase config into firebase-config.js.');
   try{
     const p=new firebase.auth.GoogleAuthProvider();
     p.addScope('https://www.googleapis.com/auth/calendar.app.created');
