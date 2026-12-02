@@ -1,7 +1,6 @@
-// For Firebase JS SDK v7.20.0 and later, measurementId is optional
-const firebaseConfig = {
+window.FIREBASE_CONFIG = {
   apiKey: "AIzaSyAKTwF-U1CKK298vQ9e-EoPhix8jKQV9YM",
-  authDomain: "fine-soil-app.firebaseapp.com",
+  authDomain: "fine-soil-app.vercel.app",
   databaseURL: "https://fine-soil-app-default-rtdb.firebaseio.com",
   projectId: "fine-soil-app",
   storageBucket: "fine-soil-app.firebasestorage.app",
