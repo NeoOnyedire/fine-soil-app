@@ -87,8 +87,8 @@ const D={plan:{start:today(),idx:0},begin:today(),days:{},read:{},take:{},prep:{
 let S={...D};
 try{S={...D,...JSON.parse(localStorage.getItem('dbr2')||'{}')}}catch(e){}
 let db=null,user=null;
-function save(){
-  S.updated=Date.now();
+function save(quiet){
+  if(!quiet)S.updated=Date.now();
   try{localStorage.setItem('dbr2',JSON.stringify(S))}catch(e){}
   if(db&&user){clearTimeout(save.t);save.t=setTimeout(()=>db.collection('users').doc(user.uid).set(JSON.parse(JSON.stringify(S))).catch(()=>toast('Cloud save failed. Check your Firestore rules.')),800)}
 }
@@ -138,7 +138,7 @@ function monthCheck(){
     if(got===need)S.cong={t:'Perfect month!',s:`You read every day in ${name}: ${got} of ${need}.`};
     else if(need-got<=Math.floor(need/7))S.cong={t:'Steady month!',s:`You read ${got} of ${need} days in ${name}. That is faithful consistency.`};
   }
-  save();
+  save(true);
 }
 
 /* ---------- views ---------- */
@@ -316,7 +316,8 @@ function deepLink(){
 async function pull(){
   try{
     const s=await db.collection('users').doc(user.uid).get();
-    if(s.exists&&(s.data().updated||0)>(S.updated||0)){S={...D,...s.data()};try{localStorage.setItem('dbr2',JSON.stringify(S))}catch(e){}}
+    const c=s.exists?s.data():null;
+    if(c&&c.onb&&(!S.onb||(c.updated||0)>(S.updated||0))){S={...D,...c};try{localStorage.setItem('dbr2',JSON.stringify(S))}catch(e){}}
     else save();
   }catch(e){toast('Cloud sync failed. Check your Firestore rules.')}
 }
