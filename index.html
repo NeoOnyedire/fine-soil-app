@@ -417,14 +417,13 @@ async function restore(){
       const b=names[m[2]],c=+m[3];if(b===undefined||c<1||c>B[b][1])continue;
       rows.push({d,ci:first[b]+c-1,done:m[1]==='✅',id:e.id});
     }return rows.sort((a,b)=>a.d.localeCompare(b.d))};
-    msg('Looking for your calendar…');
-    const cands=[];let pt='';
-    do{
-      const l=await api('/users/me/calendarList'+(pt?'?pageToken='+pt:''));
-      (l.items||[]).forEach(c=>{if(c.summary==='Daily Bible Reading')cands.push(c.id)});pt=l.nextPageToken||'';
-    }while(pt);
-    if(!cands.length&&S.cal)cands.push(S.cal);
-    if(!cands.length)throw new Error('No “Daily Bible Reading” calendar was found on this Google account.');
+    const cands=[];
+    if(S.cal)cands.push(S.cal);
+    else{
+      const id=(prompt('Paste the Calendar ID of your “Daily Bible Reading” calendar.\n\nOn a computer: calendar.google.com → hover the calendar in the left list → ⋮ → Settings and sharing → scroll to “Integrate calendar” → copy “Calendar ID”.')||'').trim();
+      if(!id){msg('Restore cancelled.');return}
+      cands.push(id);
+    }
     let best=null;
     for(const id of cands){
       msg('Reading calendar…');
@@ -432,7 +431,7 @@ async function restore(){
       if(!best||rows.length>best.rows.length)best={id,evs,rows};
     }
     const rows=best.rows;
-    if(!rows.length)throw new Error('The calendar has no “Read …” events to restore from.');
+    if(!rows.length)throw new Error('No “Read …” events were found in that calendar. Check the Calendar ID.');
     S.cal=best.id;let ticked=0;
     for(const r of rows){
       if(!S.ev['r:'+r.d])S.ev['r:'+r.d]=r.id;
