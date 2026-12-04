@@ -289,6 +289,8 @@ async function getCfg(){
 }
 let pendSync=false,ready=false;
 const runPend=()=>{if(pendSync&&ready&&user&&tok){pendSync=false;sync()}};
+let autoDone=false;
+const autoRestore=()=>{if(!autoDone&&ready&&user&&tok&&!S.onb){autoDone=true;restore(true)}};
 async function initFB(){
   const c=await getCfg();
   if(!c||!window.firebase){deepLink();render();return}
@@ -299,9 +301,10 @@ async function initFB(){
         tok=r.credential.accessToken;exp=Date.now()+3500e3;
         if(localStorage.getItem('dbr-pend')){localStorage.removeItem('dbr-pend');pendSync=true;toast('Signed in. Adding your readings to your calendar…');runPend()}
         else toast('Signed in.');
+        autoRestore();
       }
     }).catch(e=>toast('Sign-in failed: '+(e.code||e.message)));
-    firebase.auth().onAuthStateChanged(async u=>{user=u;if(u)await pull();ready=true;monthCheck();deepLink();render();runPend()});
+    firebase.auth().onAuthStateChanged(async u=>{user=u;if(u)await pull();ready=true;monthCheck();deepLink();render();runPend();autoRestore()});
   }catch(e){db=null;deepLink()}
   render();
 }
@@ -326,9 +329,10 @@ async function signIn(){
   try{
     const p=new firebase.auth.GoogleAuthProvider();
     p.addScope('https://www.googleapis.com/auth/calendar.app.created');
+    p.addScope('https://www.googleapis.com/auth/calendar.calendarlist.readonly');
     if(useRedirect()){await firebase.auth().signInWithRedirect(p);await new Promise(()=>{})}
     const r=await firebase.auth().signInWithPopup(p);
-    tok=r.credential&&r.credential.accessToken;exp=Date.now()+3500e3;
+    tok=r.credential&&r.credential.accessToken;exp=Date.now()+3500e3;autoRestore();
   }catch(e){toast('Sign-in failed: '+(e.code||e.message))}
 }
 async function signOut(){await firebase.auth().signOut();tok=null;render()}
@@ -397,8 +401,8 @@ async function sync(){
     save();msg(`Done. ${n} new events added, covering ${span} days (to the end of this book).`);render();toast('Calendar updated');
   }catch(e){msg('Sync failed: '+(e.message||e).slice(0,200));toast('Calendar sync failed. Open Settings to retry.')}
 }
-async function restore(){
-  if(!confirm('Rebuild your progress from the “Daily Bible Reading” calendar?\nChapters marked ✅ there will be marked as read here.'))return;
+async function restore(auto){
+  if(!auto&&!confirm('Rebuild your progress from the “Daily Bible Reading” calendar?\nChapters marked ✅ there will be marked as read here.'))return;
   try{
     msg('Signing in…');await auth();
     const names={};B.forEach(([n],i)=>names[n]=i);
@@ -420,9 +424,16 @@ async function restore(){
     const cands=[];
     if(S.cal)cands.push(S.cal);
     else{
-      const id=(prompt('Paste the Calendar ID of your “Daily Bible Reading” calendar.\n\nOn a computer: calendar.google.com → hover the calendar in the left list → ⋮ → Settings and sharing → scroll to “Integrate calendar” → copy “Calendar ID”.')||'').trim();
-      if(!id){msg('Restore cancelled.');return}
-      cands.push(id);
+      try{let pt='';do{
+        const l=await api('/users/me/calendarList'+(pt?'?pageToken='+pt:''));
+        (l.items||[]).forEach(c=>{if(c.summary==='Daily Bible Reading')cands.push(c.id)});pt=l.nextPageToken||'';
+      }while(pt)}catch(e){}
+      if(!cands.length&&!auto){
+        const id=(prompt('Couldn’t find the calendar automatically. Sign out and back in once, then try again, or paste its Calendar ID.\n\nOn a computer: calendar.google.com → hover the calendar → ⋮ → Settings and sharing → “Integrate calendar” → Calendar ID.')||'').trim();
+        if(!id){msg('Restore cancelled.');return}
+        cands.push(id);
+      }
+      if(!cands.length)return;
     }
     let best=null;
     for(const id of cands){
@@ -450,7 +461,7 @@ async function restore(){
     S.onb=1;if(rows[0].d<S.begin)S.begin=rows[0].d;
     save();render();
     msg(`Restored. ${ticked} chapters marked as read from your calendar.`);toast('Progress restored from calendar');
-  }catch(e){msg('Restore failed: '+(e.message||e).slice(0,200));toast('Restore failed. See the message in Settings.')}
+  }catch(e){msg('Restore failed: '+(e.message||e).slice(0,200));if(!auto)toast('Restore failed. See the message in Settings.')}
 }
 async function clearFuture(ds){
   for(const k of Object.keys(S.ev)){
