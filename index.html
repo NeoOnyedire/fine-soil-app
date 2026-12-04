@@ -151,7 +151,7 @@ function render(){
 }
 
 function vToday(){
-  if(!S.onb)return `<div class="card"><h2>Where are you starting?</h2><p class="mute">Pick the book and chapter you're reading first.${db?' A whole-day event for each day’s chapter will be added to your Google Calendar.':''}</p>${pickerHTML('ob','oc')}<div style="margin-top:14px"><button class="p" onclick="startFrom('ob','oc')">Start reading</button></div></div>`;
+  if(!S.onb)return `<div class="card"><h2>Where are you starting?</h2><p class="mute">Pick the book and chapter you're reading first.${db?' A whole-day event for each day’s chapter will be added to your Google Calendar.':''}</p>${pickerHTML('ob','oc')}<div style="margin-top:14px" class="row"><button class="p" onclick="startFrom('ob','oc')">Start reading</button>${db&&user?'<button class="s" onclick="tab=\'set\';render();restore()">Restore from my calendar</button>':''}</div></div>`;
   const t=today(),ci=ciFor(t);let h='';
   if(S.cong)h+=`<div class="card cong"><h2>🎉 ${esc(S.cong.t)}</h2><p>${esc(S.cong.s)}</p><button class="s" onclick="S.cong=null;save();render()">Dismiss</button></div>`;
   if(S.win&&t<S.win.until){
@@ -259,7 +259,7 @@ function vSet(){
   <div class="card"><h2>Where to start</h2><p class="mute">Today's reading becomes the chapter you pick. Your calendar updates by itself.</p>
   ${pickerHTML('sb','sc')}<div style="margin-top:14px"><button class="p" onclick="startFrom('sb','sc')">Start from here</button></div></div>
   <div class="card"><h2>Google Calendar</h2><p class="mute">${S.cal?'Connected. Events go in a calendar called “Daily Bible Reading”.':'Not connected yet. It connects when you choose where to start.'}</p>
-  <div class="row" style="margin-top:12px"><button class="p" onclick="sync()">Sync next 60 days</button><button class="s" onclick="rebuild()">Rebuild calendar</button></div>
+  <div class="row" style="margin-top:12px"><button class="p" onclick="sync()">Sync this book (${S.onb?syncSpan():0} days)</button><button class="s" onclick="restore()">Restore from calendar</button><button class="s" onclick="rebuild()">Rebuild calendar</button></div>
   <p class="mute" id="st-msg"></p>
   <p class="mute">Each day's chapter is a whole-day event. Open the event and tap its “Tick it off” link, or tick it here, and the event gets a ✅. For a morning alert, look for “All-day event notifications” in Google Calendar's settings for the Daily Bible Reading calendar.</p></div>
   <details class="card"><summary>Setting up this app (once, by whoever deploys it)</summary><ol class="mute">
@@ -358,6 +358,12 @@ async function ensureCal(){
   const c=await api('/calendars',{method:'POST',body:JSON.stringify({summary:'Daily Bible Reading',timeZone:tz})});
   S.cal=c.id;save();
 }
+function syncSpan(){
+  const t0=today();let ci=ciFor(t0),off=0;
+  if(ci===null){ci=S.plan.idx;off=Math.max(0,gap(t0,S.plan.start))}
+  const[b,,c]=flat[ci];
+  return off+B[b][1]-c+1;
+}
 const rTitle=d=>{const ci=ciFor(d);return `${S.days[d]!==undefined?'✅':'📖'} Read ${flat[ci][1]} ${flat[ci][2]}`};
 
 async function sync(){
@@ -368,7 +374,8 @@ async function sync(){
     await ensureCal();
     const base=`/calendars/${encodeURIComponent(S.cal)}/events`,items=[],t0=today(),link=location.origin+location.pathname;
     const day=d=>({start:{date:d},end:{date:addD(d,1)},transparency:'transparent'});
-    for(let i=0;i<60;i++){
+    const span=syncSpan();
+    for(let i=0;i<span;i++){
       const date=addD(t0,i),dow=parse(date).getDay(),ci=ciFor(date);
       if(ci!==null)items.push({key:'r:'+date,body:{summary:rTitle(date),description:`Tick it off: ${link}?read=${date}\nJW Library: jwlibrary:///finder?bible=${jwCode(ci)}\nWeb: ${jwWeb(ci)}`,...day(date)}});
       const m=MEET.find(x=>x.prepDow===dow);
@@ -387,8 +394,64 @@ async function sync(){
       if(id&&ciFor(d)!==null)await api(`${base}/${id}`,{method:'PATCH',body:JSON.stringify({summary:rTitle(d)})});
       delete S.stale[d];
     }
-    save();msg(`Done. ${n} new events added.`);render();toast('Calendar updated');
+    save();msg(`Done. ${n} new events added, covering ${span} days (to the end of this book).`);render();toast('Calendar updated');
   }catch(e){msg('Sync failed: '+(e.message||e).slice(0,200));toast('Calendar sync failed. Open Settings to retry.')}
+}
+async function restore(){
+  if(!confirm('Rebuild your progress from the “Daily Bible Reading” calendar?\nChapters marked ✅ there will be marked as read here.'))return;
+  try{
+    msg('Signing in…');await auth();
+    const names={};B.forEach(([n],i)=>names[n]=i);
+    const re=/^(✅|📖) Read (.+) (\d+)$/;
+    async function events(cal){
+      const out=[];let pt='';
+      do{
+        const r=await api(`/calendars/${encodeURIComponent(cal)}/events?singleEvents=true&showDeleted=false&maxResults=2500&timeMin=2020-01-01T00:00:00Z`+(pt?'&pageToken='+pt:''));
+        if(r.gone)return out;
+        out.push(...(r.items||[]));pt=r.nextPageToken||'';
+      }while(pt);
+      return out;
+    }
+    const rowsOf=evs=>{const rows=[];for(const e of evs){
+      const d=e.start&&e.start.date;const m=d&&re.exec((e.summary||'').trim());if(!m)continue;
+      const b=names[m[2]],c=+m[3];if(b===undefined||c<1||c>B[b][1])continue;
+      rows.push({d,ci:first[b]+c-1,done:m[1]==='✅',id:e.id});
+    }return rows.sort((a,b)=>a.d.localeCompare(b.d))};
+    msg('Looking for your calendar…');
+    const cands=[];let pt='';
+    do{
+      const l=await api('/users/me/calendarList'+(pt?'?pageToken='+pt:''));
+      (l.items||[]).forEach(c=>{if(c.summary==='Daily Bible Reading')cands.push(c.id)});pt=l.nextPageToken||'';
+    }while(pt);
+    if(!cands.length&&S.cal)cands.push(S.cal);
+    if(!cands.length)throw new Error('No “Daily Bible Reading” calendar was found on this Google account.');
+    let best=null;
+    for(const id of cands){
+      msg('Reading calendar…');
+      const evs=await events(id),rows=rowsOf(evs);
+      if(!best||rows.length>best.rows.length)best={id,evs,rows};
+    }
+    const rows=best.rows;
+    if(!rows.length)throw new Error('The calendar has no “Read …” events to restore from.');
+    S.cal=best.id;let ticked=0;
+    for(const r of rows){
+      if(!S.ev['r:'+r.d])S.ev['r:'+r.d]=r.id;
+      if(r.done){if(!S.days[r.d])ticked++;S.days[r.d]=r.ci;S.read[r.ci]=1}
+    }
+    for(const e of best.evs){
+      const d=e.start&&e.start.date,t=(e.summary||'');
+      if(d&&t.startsWith('📝 Prepare for'))S.ev['p:'+d]=S.ev['p:'+d]||e.id;
+      else if(d&&t==='📚 Choose your next book')S.ev['w:'+d]=S.ev['w:'+d]||e.id;
+      else if(t.startsWith('🔔 ')&&e.start&&e.start.dateTime&&!S.rem.some(x=>x.ev===e.id))
+        S.rem.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,5),title:t.slice(3),date:e.start.dateTime.slice(0,10),time:e.start.dateTime.slice(11,16),ev:e.id});
+    }
+    let i=rows.length-1;
+    while(i>0&&rows[i-1].d===addD(rows[i].d,-1)&&rows[i-1].ci===(rows[i].ci-1+N)%N)i--;
+    S.plan={start:rows[i].d,idx:rows[i].ci};S.evPlan=S.plan.start+':'+S.plan.idx;
+    S.onb=1;if(rows[0].d<S.begin)S.begin=rows[0].d;
+    save();render();
+    msg(`Restored. ${ticked} chapters marked as read from your calendar.`);toast('Progress restored from calendar');
+  }catch(e){msg('Restore failed: '+(e.message||e).slice(0,200));toast('Restore failed. See the message in Settings.')}
 }
 async function clearFuture(ds){
   for(const k of Object.keys(S.ev)){
