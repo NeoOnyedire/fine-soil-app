@@ -3,10 +3,6 @@
     {
       "source": "/__/auth/:path*",
       "destination": "https://fine-soil-app.firebaseapp.com/__/auth/:path*"
-    },
-    {
-      "source": "/__/firebase/init.json",
-      "destination": "https://fine-soil-app.web.app/__/firebase/init.json"
     }
   ]
 }
